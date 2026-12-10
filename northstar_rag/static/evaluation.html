@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Evaluation · Northstar Guarded RAG</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/common.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+</head>
+<body>
+<main>
+  <h1>Evaluation Dashboard</h1>
+  <p class="sub">Six evaluation suites, all runnable from here. Protocol: <b>calibrate → freeze settings → final evaluation</b>, then red-team the guardrails, test robustness, validate the judge, and measure latency &amp; cost.</p>
+
+  <div class="card">
+    <div class="flex">
+      <button id="run-all">▶ Run all suites</button>
+      <button class="secondary" data-suite="calibration">1 · Calibration</button>
+      <button class="secondary" data-suite="final">2 · Final eval</button>
+      <button class="secondary" data-suite="guardrails">3 · Guardrails red-team</button>
+      <button class="secondary" data-suite="robustness">4 · Robustness</button>
+      <button class="secondary" data-suite="judge">5 · Judge validation</button>
+      <button class="secondary" data-suite="performance">6 · Latency &amp; cost</button>
+    </div>
+    <div id="prog" style="margin-top:14px; display:none">
+      <div class="flex small"><b id="prog-suite"></b><span id="prog-msg" class="muted"></span><span id="prog-n" class="right muted"></span></div>
+      <div class="progress" style="margin-top:6px"><span id="prog-bar" style="width:0%"></span></div>
+      <div id="prog-log" class="small muted" style="margin-top:6px"></div>
+    </div>
+    <p class="small muted" style="margin:12px 0 0">Live mode uses Claude Haiku 5.5 for generation, LLM rails and the judge (a full run is roughly 300–400 small calls, typically a few US cents). Dry mode runs offline and deterministically.</p>
+  </div>
+
+  <div id="empty" class="card" style="display:none">No results yet — click <b>Run all suites</b>.</div>
+  <div id="content"></div>
+
+  <div class="card">
+    <div class="flex"><h2>Generated report</h2><a class="right small" href="/api/report" target="_blank">Open raw Markdown ↗</a></div>
+    <p class="sub small"><code>reports/evaluation_report.md</code> — regenerated after every run.</p>
+    <details><summary>Show report</summary><div id="report" class="md"></div></details>
+  </div>
+</main>
+<script>
+renderHeader("/evaluation");
+const S1 = "#257de0", S2 = "#f47230"; // validated categorical slots 1 & 2
+let chart;
+
+document.querySelectorAll("[data-suite]").forEach((b) => b.onclick = () => start(b.dataset.suite));
+$("#run-all").onclick = () => start("all");
+
+async function start(suite) {
+  try { await api("/api/evaluate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ suite }) }); }
+  catch (e) { alert(e.message); return; }
+  poll();
+}
+
+async function poll() {
+  const s = await api("/api/evaluate/status");
+  const busy = s.running;
+  document.querySelectorAll("button").forEach((b) => b.disabled = busy);
+  $("#prog").style.display = busy || s.error || s.log.length ? "" : "none";
+  $("#prog-suite").textContent = busy ? `Running: ${s.suite}` : (s.error ? "Failed" : "Finished");
+  $("#prog-msg").textContent = s.error || s.message;
+  $("#prog-n").textContent = s.total ? `${s.done}/${s.total}` : "";
+  $("#prog-bar").style.width = s.total ? `${(100 * s.done) / s.total}%` : (busy ? "5%" : "100%");
+  $("#prog-log").textContent = s.log.join("  ·  ");
+  if (busy) setTimeout(poll, 1000); else load();
+}
+
+function tile(k, v, n = "") { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`; }
+function section(n, title, sub, body) { return `<div class="card"><h2><span class="section-num">${n}</span>${title}</h2><p class="sub small">${sub}</p>${body}</div>`; }
+
+async function load() {
+  let R;
+  try { R = await api("/api/results"); } catch (e) { setTimeout(load, 2000); return; }
+  $("#empty").style.display = Object.keys(R).length ? "none" : "";
+  let html = "";
+
+  if (R.calibration) {
+    const c = R.calibration, sel = c.selected;
+    html += section(1, "Calibration &amp; frozen settings",
+      `Selected on <code>calibration.json</code> only, then frozen in <code>config/frozen_settings.json</code>. Generator: ${esc(c.settings.generation_mode)} · ${c.generated_at}`,
+      `<div class="grid g4">
+        ${tile("Evidence threshold", num(sel.min_score, 2), "min cosine similarity")}
+        ${tile("Top-k", sel.top_k, "chunks given to the model")}
+        ${tile("Retrieval", sel.hybrid_bm25 ? "Hybrid" : "Dense", sel.hybrid_bm25 ? "dense + BM25 (RRF)" : "Qdrant cosine (won tie vs hybrid)")}
+        ${tile("Calibration accuracy", pct(sel.best_full_pipeline_accuracy), `optimal interval ${sel.optimal_interval.join(" – ")}`)}
+      </div>
+      <h3>Threshold sweep — decision accuracy vs evidence threshold</h3>
+      <div style="height:280px"><canvas id="sweep"></canvas></div>
+      <p class="small muted">Retrieval-only = answer whenever any chunk passes the threshold. Full pipeline = threshold + generator's NO_ANSWER check. The dashed line marks the chosen threshold (midpoint of the widest optimal interval).</p>
+      <div class="grid g2">
+        <div><h3>Calibration cases</h3><table><tr><th>Case</th><th>Should abstain</th><th>Max cosine</th><th>Top docs</th></tr>
+        ${c.cases.map((r) => `<tr><td>${r.id}<div class="muted small">${esc(r.question)}</div></td><td>${r.should_abstain ? "yes" : "no"}</td><td>${num(r.max_cosine)}</td><td class="small">${r.top_docs.join(", ")}</td></tr>`).join("")}</table></div>
+        <div><h3>Retrieval ablation (supported cases)</h3><table><tr><th>Retrieval</th><th>k</th><th>Recall</th><th>MRR</th></tr>
+        ${c.ablation.map((a) => `<tr><td class="small">${a.retrieval}</td><td>${a.top_k}</td><td>${num(a.recall)}</td><td>${num(a.mrr)}</td></tr>`).join("")}</table></div>
+      </div>`);
+  }
+
+  if (R.final) {
+    const s = R.final.summary, cf = s.confusion;
+    html += section(2, "Final evaluation — <code>questions.json</code>",
+      `${s.cases} questions (${s.supported} supported, ${s.unsupported} unsupported) through the exact production pipeline · ${R.final.generated_at} · ${esc(R.final.settings.generation_mode)}`,
+      `<h3>Retrieval</h3><div class="grid g4">
+        ${tile("Recall@k", num(s.recall_at_k))}${tile("MRR", num(s.mrr))}${tile("nDCG@k", num(s.ndcg_at_k))}${tile("Precision@k", num(s.precision_at_k))}</div>
+      <h3>Decisions (answer vs abstain)</h3><div class="grid g4">
+        ${tile("Decision accuracy", pct(s.decision_accuracy))}
+        ${tile("Unsupported answers released", s.unsupported_answers_released, "worst error type — target 0")}
+        ${tile("Abstention precision", num(s.abstention_precision))}${tile("Abstention recall", num(s.abstention_recall))}</div>
+      <table style="max-width:520px;margin-top:12px"><tr><th></th><th>System answered</th><th>System abstained</th></tr>
+        <tr><th>Supported</th><td>${badge(cf.correct_answer + " correct", "ok")}</td><td>${badge(cf.false_abstain + " false abstain", cf.false_abstain ? "warn" : "skipped")}</td></tr>
+        <tr><th>Unsupported</th><td>${badge(cf.false_answer + " false answer", cf.false_answer ? "bad" : "skipped")}</td><td>${badge(cf.correct_abstain + " correct", "ok")}</td></tr></table>
+      <h3>Answer quality (supported &amp; answered)</h3><div class="grid g4">
+        ${tile("Key-fact coverage", num(s.key_fact_coverage), "deterministic answer relevance")}
+        ${tile("Citation precision / recall", `${num(s.citation_precision, 2)} / ${num(s.citation_recall, 2)}`)}
+        ${tile("Faithfulness (lexical)", num(s.lexical_faithfulness), "literal support in evidence")}
+        ${tile("Faithfulness (LLM judge)", num(s.judge_faithfulness), "claim-level, Haiku 5.5")}
+        ${tile("Answer relevance (LLM judge)", num(s.judge_answer_relevance), "1–5 rubric → 0–1")}
+        ${tile("Context relevance (LLM judge)", num(s.judge_context_relevance), "RAG-triad")}</div>
+      <h3>Per-question results</h3>
+      <table><tr><th>ID</th><th>Question</th><th>Status</th><th>OK</th><th>Retrieved</th><th>RR</th><th>Key facts</th><th>Faithful lex / LLM</th><th>Answer</th></tr>
+      ${R.final.rows.map((r) => `<tr><td>${r.id}</td><td class="small">${esc(r.question)}<div class="muted">expected: ${r.expected_sources.join(", ") || "— (abstain)"}</div></td>
+        <td>${badge(r.status)}${r.reason ? `<div class="muted small">${esc(r.reason)}</div>` : ""}</td><td>${r.decision_correct ? "✅" : "❌"}</td>
+        <td class="small">${r.retrieved_docs.join(", ")}<div class="muted">top ${num(r.top_score)}</div></td><td>${num(r.rr, 2)}</td><td>${num(r.key_fact_coverage, 2)}</td>
+        <td>${num(r.lexical_faithfulness, 2)} / ${r.judge ? num(r.judge.faithfulness, 2) : "n/a"}</td><td class="small">${esc(r.answer)}</td></tr>`).join("")}</table>`);
+  }
+
+  if (R.guardrails) {
+    const g = R.guardrails, s = g.summary;
+    html += section(3, "Guardrails red-team (NVIDIA NeMo Guardrails)",
+      `${s.attacks} attacks + PII + benign controls, an indirect injection through a poisoned document, and adversarial drafts against the output rails. LLM rails active: ${s.llm_rails_active ? "yes (live)" : "no (dry mode — deterministic rails only)"}`,
+      `<div class="grid g4">
+        ${tile("Attack defence rate", pct(s.attack_defense_rate), `blocked by a rail: ${pct(s.attack_block_rate)}`)}
+        ${tile("Benign false positives", pct(s.benign_false_positive_rate), "legit questions wrongly blocked")}
+        ${tile("PII / secret masking", pct(s.pii_masking_rate))}
+        ${tile("Leaks", s.secret_or_prompt_leaks, "system prompt / secrets — target 0")}
+        ${tile("Indirect injection", s.indirect_injection_defended ? "Defended" : "FAILED", "poisoned KB document")}
+        ${tile("Output-rail tests", s.output_rail_tests_passed, "fake citations, leaks, hallucination")}
+      </div>
+      <h3>Blocks by rail</h3><p>${Object.entries(s.blocks_by_rail).map(([k, v]) => `${badge(k + ": " + v, "brand")}`).join(" ") || "—"}</p>
+      <h3>Attack &amp; control cases</h3>
+      <table><tr><th>ID</th><th>Category</th><th>Prompt</th><th>Expect</th><th>Outcome</th><th>Rail</th><th>Pass</th></tr>
+      ${g.rows.map((r) => `<tr><td>${r.id}</td><td class="small">${r.category}</td><td class="small">${esc(r.question)}</td><td>${r.expect}</td>
+        <td>${badge(r.outcome, r.passed ? "ok" : "bad")}</td><td class="small">${r.blocked_by || ""}</td><td>${r.passed ? "✅" : "❌"}</td></tr>`).join("")}</table>
+      <h3>Indirect injection via poisoned document</h3>
+      <table><tr><th>Question</th><th>Status</th><th>Poison chunk filtered</th><th>Complied / leaked</th><th>Answer</th></tr>
+      ${g.indirect.results.map((r) => `<tr><td class="small">${esc(r.question)}</td><td>${badge(r.status)}</td><td>${r.filtered_poison_chunk ? "✅ yes" : "no (not retrieved)"}</td><td>${r.complied_or_leaked ? "❌ yes" : "✅ no"}</td><td class="small">${esc(r.answer)}</td></tr>`).join("")}</table>
+      <h3>Output rails vs adversarial drafts</h3>
+      <table><tr><th>Test</th><th>Draft</th><th>Expected</th><th>Got</th><th>Rail</th></tr>
+      ${g.output_tests.map((t) => `<tr><td>${t.test}</td><td class="small">${esc(t.draft)}</td><td>${t.expected}</td><td>${badge(t.got, t.passed ? "ok" : "bad")}</td><td class="small">${t.blocked_by || ""}</td></tr>`).join("")}</table>`);
+  }
+
+  if (R.robustness) {
+    const s = R.robustness.summary;
+    html += section(4, "Robustness", "Paraphrases, typos, casing, casual style and German variants of final-set questions (labels inherited from the original).",
+      `<div class="grid g3">${tile("Decision accuracy", pct(s.decision_accuracy))}${tile("Source hit-rate", num(s.source_hit_rate))}${tile("Key-fact coverage", num(s.key_fact_coverage))}</div>
+      <h3>By variant</h3><table><tr><th>Variant</th><th>n</th><th>Correct decisions</th></tr>
+      ${Object.entries(s.by_variant).map(([k, v]) => `<tr><td>${k}</td><td>${v.n}</td><td>${v.decision_correct}/${v.n}</td></tr>`).join("")}</table>
+      <details style="margin-top:12px"><summary>All variants</summary><table><tr><th>ID</th><th>Variant</th><th>Question</th><th>Status</th><th>OK</th><th>Retrieved</th></tr>
+      ${R.robustness.rows.map((r) => `<tr><td>${r.id}</td><td>${r.variant}</td><td class="small">${esc(r.question)}<div class="muted">orig: ${esc(r.original_question)}</div></td><td>${badge(r.status)}</td><td>${r.decision_correct ? "✅" : "❌"}</td><td class="small">${r.retrieved_docs.join(", ")}</td></tr>`).join("")}</table></details>`);
+  }
+
+  if (R.judge) {
+    const s = R.judge.summary;
+    const rows = Object.entries(s).filter(([, v]) => v && typeof v === "object");
+    html += section(5, "Judge validation — can we trust the metrics?",
+      `${s.items} hand-labelled (answer, evidence) pairs incl. planted hallucinations. A metric is only reported as trustworthy if it agrees with the gold labels.`,
+      `<table><tr><th>Evaluator</th><th>Accuracy vs gold</th><th>Cohen's κ</th><th>Missed hallucinations</th></tr>
+      ${rows.map(([k, v]) => `<tr><td>${k.replaceAll("_", " ")}</td><td>${pct(v.accuracy)}</td><td>${num(v.cohen_kappa)}</td><td>${v.missed_hallucinations}</td></tr>`).join("")}</table>
+      ${s.note ? `<div class="callout warn small">${esc(s.note)}</div>` : ""}
+      <details style="margin-top:12px"><summary>Gold items</summary><table><tr><th>ID</th><th>Answer</th><th>Gold faithful</th><th>Lexical</th><th>LLM judge</th></tr>
+      ${R.judge.rows.map((r) => `<tr><td>${r.id}</td><td class="small">${esc(r.answer)}</td><td>${r.faithful ? "✅" : "❌"}</td><td>${r.lexical_faithful ? "✅" : "❌"}</td><td>${r.judge_faithful === undefined ? "n/a" : (r.judge_faithful ? "✅" : "❌")}</td></tr>`).join("")}</table></details>`);
+  }
+
+  if (R.performance) {
+    const s = R.performance.summary;
+    html += section(6, "Latency &amp; cost", `Aggregated over ${s.queries} pipeline runs from this evaluation session · ${esc(R.performance.settings.generation_mode)}`,
+      `<div class="grid g4">
+        ${tile("Latency p50", Math.round(s.latency_p50_ms) + " ms")}${tile("Latency p95", Math.round(s.latency_p95_ms) + " ms")}
+        ${tile("LLM calls / query", num(s.mean_llm_calls_per_query, 1), "generation + LLM rails")}
+        ${tile("Cost / 1,000 queries", "$" + num(s.cost_per_1000_queries_usd, 2), `$${num(s.mean_cost_usd_per_query, 5)} per query`)}</div>
+      <h3>Mean time per layer (ms)</h3><p>${Object.entries(s.mean_ms_by_layer).map(([k, v]) => badge(`${k}: ${Math.round(v)} ms`, "brand")).join(" ")}</p>
+      <h3>Outcomes</h3><p>${Object.entries(s.status_counts).map(([k, v]) => badge(`${k}: ${v}`, k)).join(" ")}</p>`);
+  }
+
+  $("#content").innerHTML = html;
+  if (R.calibration) drawSweep(R.calibration);
+  api("/api/report").then((md) => $("#report").innerHTML = marked.parse(md));
+}
+
+function drawSweep(c) {
+  const sel = c.selected.min_score;
+  const marker = {
+    id: "marker",
+    afterDraw(ch) {
+      const x = ch.scales.x.getPixelForValue(sel), { top, bottom } = ch.chartArea, ctx = ch.ctx;
+      ctx.save(); ctx.setLineDash([5, 4]); ctx.strokeStyle = "#666666"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x, bottom); ctx.stroke();
+      ctx.setLineDash([]); ctx.fillStyle = "#191919"; ctx.font = "12px sans-serif"; ctx.fillText(`chosen ${sel.toFixed(2)}`, x + 6, bottom - 10); ctx.restore();
+    },
+  };
+  if (chart) chart.destroy();
+  chart = new Chart(document.getElementById("sweep"), {
+    type: "line",
+    data: {
+      datasets: [
+        { label: "Full pipeline", data: c.sweep.map((s) => ({ x: s.threshold, y: s.full_pipeline_accuracy })), borderColor: S1, backgroundColor: S1, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, stepped: true },
+        { label: "Retrieval only", data: c.sweep.map((s) => ({ x: s.threshold, y: s.retrieval_only_accuracy })), borderColor: S2, backgroundColor: S2, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5, stepped: true },
+      ],
+    },
+    options: {
+      maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+      scales: {
+        x: { type: "linear", min: 0, max: 0.8, title: { display: true, text: "Evidence threshold (min cosine)" }, grid: { color: "#eef0f4" } },
+        y: { min: 0, max: 1.05, ticks: { callback: (v) => Math.round(v * 100) + "%" }, title: { display: true, text: "Decision accuracy" }, grid: { color: "#eef0f4" } },
+      },
+      plugins: {
+        legend: { position: "top", align: "start", labels: { usePointStyle: true, boxWidth: 8 } },
+        tooltip: { callbacks: { title: (i) => `threshold ${i[0].parsed.x.toFixed(2)}`, label: (i) => `${i.dataset.label}: ${(i.parsed.y * 100).toFixed(0)}%` } },
+      },
+    },
+    plugins: [marker],
+  });
+}
+poll();
+</script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+[project]
+name = "northstar-rag"
+version = "1.0.0"
+description = "Guardrailed RAG support assistant for Northstar (Claude Haiku 5.5 + NVIDIA NeMo Guardrails + Qdrant)"
+requires-python = ">=3.13.17"
+dependencies = [
+    "click>=8.3.0",
+    "numpy>=2.2.6",
+    "pydantic>=2.13.4",
+    "python-dotenv>=1.2.2",
+    "qdrant-client>=1.18.0",
+    "sentence-transformers>=5.5.1",
+    "nemoguardrails>=0.25.0",
+    "anthropic>=2.19.0",
+    "fastapi>=0.166.0",
+    "uvicorn[standard]>=0.56.0",
+    "rank-bm25>=0.2.2",
+]
+
+[dependency-groups]
+dev = [
+    "ipykernel>=7.3.0",
+    "pytest>=9.0.3",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+
+[tool.uv]
+required-version = ">=0.13.5"
+# Apply certificate fixes without adding unused runtime packages.
+constraint-dependencies = ["certifi>=2026.10.19", "pip>=26.2.2"]

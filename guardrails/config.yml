@@ -1,0 +1,32 @@
+# NVIDIA NeMo Guardrails configuration for the Northstar support RAG assistant.
+# Rails are ordered cheapest-first: deterministic rails run before LLM rails,
+# so obvious attacks never cost an LLM call.
+# Main LLM: Claude Haiku 5.5 (lowest-cost Claude model). It is injected at start-up as a
+# native NeMo `LLMModel` (northstar_rag.llm.ClaudeNemoLLM) that calls the official
+# Anthropic SDK, so no `models:` entry is needed here and the key never lives in YAML.
+models: []
+
+instructions:
+  - type: general
+    content: |
+      You are the Northstar support assistant. You answer only from approved
+      Northstar knowledge-base sources, always cite them, and abstain otherwise.
+
+rails:
+  input:
+    flows:
+      - check input length          # deterministic
+      - mask sensitive input        # deterministic PII / secret redaction
+      - detect prompt injection     # deterministic OWASP heuristics
+      - self check input            # LLM rail (Claude Haiku 5.5) - live mode only
+  retrieval:
+    flows:
+      - filter injected chunks      # retrieved text is untrusted data
+  output:
+    flows:
+      - check citations             # deterministic: cited IDs must be retrieved IDs
+      - check output leakage        # deterministic: canary / secrets / payload echo
+      - self check output           # LLM rail (Claude Haiku 5.5) - live mode only
+      - self check facts            # LLM grounding rail (Claude Haiku 5.5) - live mode only
+
+lowest_temperature: 0.0

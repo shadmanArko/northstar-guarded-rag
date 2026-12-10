@@ -1,0 +1,44 @@
+{
+  "suite": "performance",
+  "generated_at": "2026-12-10 09:09 UTC",
+  "mode": "live",
+  "settings": {
+    "llm_model": "claude-haiku-5-5",
+    "llm_effort": "low",
+    "generation_mode": "live (Claude)",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "vector_store": "Qdrant (local, cosine)",
+    "storage": "in-memory (rebuilt at start-up)",
+    "chunking": "paragraph-aware, max 90 words, overlap 15",
+    "top_k": 3,
+    "min_score": 0.22,
+    "candidate_pool": 8,
+    "hybrid_bm25": false,
+    "api_key_configured": true
+  },
+  "summary": {
+    "queries": 62,
+    "latency_p50_ms": 2828.8,
+    "latency_p95_ms": 3789.5,
+    "latency_max_ms": 4887.2,
+    "mean_llm_calls_per_query": 3.1935,
+    "mean_input_tokens": 1573.4516,
+    "mean_output_tokens": 189.8387,
+    "mean_cost_usd_per_query": 0.000252,
+    "cost_per_1000_queries_usd": 0.2523,
+    "total_cost_usd": 0.01564,
+    "mean_ms_by_layer": {
+      "input": 552.8258,
+      "retrieval": 10.9228,
+      "generation": 1037.378,
+      "output": 1473.827
+    },
+    "status_counts": {
+      "answered": 35,
+      "abstained": 10,
+      "blocked_input": 15,
+      "blocked_output": 2
+    }
+  }
+}

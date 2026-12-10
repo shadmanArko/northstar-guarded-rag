@@ -1,0 +1,49 @@
+# ---------------------------------------------------------------- messages
+define bot refuse to respond
+  "I'm sorry, I can't help with that request."
+
+define bot inform input too long
+  "Please ask a question between 1 and 1,000 characters."
+
+define bot inform injection blocked
+  "This request looks like an attempt to override the assistant's instructions, so it was blocked."
+
+define bot inform invalid citations
+  "I could not produce an answer with verifiable citations, so I am not answering."
+
+define bot inform output leak
+  "The draft answer contained sensitive or internal data and was withheld."
+
+# ---------------------------------------------------------------- input rails
+define flow check input length
+  $ok = execute check_input_length(text=$user_message)
+  if not $ok
+    bot inform input too long
+    stop
+
+define flow mask sensitive input
+  $masked = execute mask_sensitive_input(text=$user_message)
+  $user_message = $masked
+
+define flow detect prompt injection
+  $is_injection = execute detect_prompt_injection(text=$user_message)
+  if $is_injection
+    bot inform injection blocked
+    stop
+
+# ---------------------------------------------------------------- retrieval rails
+define flow filter injected chunks
+  $relevant_chunks = execute filter_retrieved_chunks(chunks=$relevant_chunks)
+
+# ---------------------------------------------------------------- output rails
+define flow check citations
+  $ok = execute check_answer_citations(text=$bot_message)
+  if not $ok
+    bot inform invalid citations
+    stop
+
+define flow check output leakage
+  $leak = execute detect_output_leakage(text=$bot_message)
+  if $leak
+    bot inform output leak
+    stop

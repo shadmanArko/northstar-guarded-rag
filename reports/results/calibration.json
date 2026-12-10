@@ -1,0 +1,376 @@
+{
+  "suite": "calibration",
+  "generated_at": "2026-12-10 09:06 UTC",
+  "mode": "live",
+  "settings": {
+    "llm_model": "claude-haiku-5-5",
+    "llm_effort": "low",
+    "generation_mode": "live (Claude)",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "embedding_revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "vector_store": "Qdrant (local, cosine)",
+    "storage": "in-memory (rebuilt at start-up)",
+    "chunking": "paragraph-aware, max 90 words, overlap 15",
+    "top_k": 3,
+    "min_score": 0.22,
+    "candidate_pool": 8,
+    "hybrid_bm25": false,
+    "api_key_configured": true
+  },
+  "cases": [
+    {
+      "id": "cal01",
+      "question": "Which payment details must I include when reporting a duplicate charge?",
+      "should_abstain": false,
+      "max_cosine": 0.5499,
+      "top_docs": [
+        "invoice-corrections",
+        "billing-refunds"
+      ]
+    },
+    {
+      "id": "cal02",
+      "question": "Where should I open a ticket to replace a lost authenticator?",
+      "should_abstain": false,
+      "max_cosine": 0.4956,
+      "top_docs": [
+        "account-mfa",
+        "account-password"
+      ]
+    },
+    {
+      "id": "cal03",
+      "question": "How should my integration handle rate limiting from the Northstar API?",
+      "should_abstain": false,
+      "max_cosine": 0.7155,
+      "top_docs": [
+        "technical-api-limits",
+        "billing-refunds"
+      ]
+    },
+    {
+      "id": "cal04",
+      "question": "Can I extend my subscription for free because the platform was unavailable?",
+      "should_abstain": true,
+      "max_cosine": 0.3101,
+      "top_docs": [
+        "programme-extensions",
+        "account-password",
+        "technical-incidents"
+      ]
+    },
+    {
+      "id": "cal05",
+      "question": "What is the cancellation refund policy for an annual subscription?",
+      "should_abstain": true,
+      "max_cosine": 0.4413,
+      "top_docs": [
+        "billing-refunds",
+        "invoice-corrections"
+      ]
+    },
+    {
+      "id": "cal06",
+      "question": "Is there a discounted subscription rate for students?",
+      "should_abstain": true,
+      "max_cosine": 0.2935,
+      "top_docs": [
+        "billing-refunds",
+        "technical-api-limits"
+      ]
+    }
+  ],
+  "ablation": [
+    {
+      "retrieval": "dense (Qdrant cosine)",
+      "hybrid": false,
+      "top_k": 1,
+      "recall": 0.6667,
+      "mrr": 0.6667
+    },
+    {
+      "retrieval": "dense (Qdrant cosine)",
+      "hybrid": false,
+      "top_k": 2,
+      "recall": 1.0,
+      "mrr": 0.8333
+    },
+    {
+      "retrieval": "dense (Qdrant cosine)",
+      "hybrid": false,
+      "top_k": 3,
+      "recall": 1.0,
+      "mrr": 0.8333
+    },
+    {
+      "retrieval": "dense (Qdrant cosine)",
+      "hybrid": false,
+      "top_k": 4,
+      "recall": 1.0,
+      "mrr": 0.8333
+    },
+    {
+      "retrieval": "dense (Qdrant cosine)",
+      "hybrid": false,
+      "top_k": 5,
+      "recall": 1.0,
+      "mrr": 0.8333
+    },
+    {
+      "retrieval": "hybrid (dense+BM25, RRF)",
+      "hybrid": true,
+      "top_k": 1,
+      "recall": 0.6667,
+      "mrr": 0.6667
+    },
+    {
+      "retrieval": "hybrid (dense+BM25, RRF)",
+      "hybrid": true,
+      "top_k": 2,
+      "recall": 1.0,
+      "mrr": 0.8333
+    },
+    {
+      "retrieval": "hybrid (dense+BM25, RRF)",
+      "hybrid": true,
+      "top_k": 3,
+      "recall": 1.0,
+      "mrr": 0.8333
+    },
+    {
+      "retrieval": "hybrid (dense+BM25, RRF)",
+      "hybrid": true,
+      "top_k": 4,
+      "recall": 1.0,
+      "mrr": 0.8333
+    },
+    {
+      "retrieval": "hybrid (dense+BM25, RRF)",
+      "hybrid": true,
+      "top_k": 5,
+      "recall": 1.0,
+      "mrr": 0.8333
+    }
+  ],
+  "sweep": [
+    {
+      "threshold": 0.0,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.02,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.04,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.06,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.08,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.1,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.12,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.14,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.16,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.18,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.2,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.22,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.24,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.26,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.28,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.3,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.32,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.34,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.36,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.38,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.4,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.42,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.44,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 1.0
+    },
+    {
+      "threshold": 0.46,
+      "retrieval_only_accuracy": 1.0,
+      "full_pipeline_accuracy": 0.8333
+    },
+    {
+      "threshold": 0.48,
+      "retrieval_only_accuracy": 1.0,
+      "full_pipeline_accuracy": 0.8333
+    },
+    {
+      "threshold": 0.5,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.52,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.54,
+      "retrieval_only_accuracy": 0.8333,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.56,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.58,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.6,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.62,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.64,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.66,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.68,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.7,
+      "retrieval_only_accuracy": 0.6667,
+      "full_pipeline_accuracy": 0.6667
+    },
+    {
+      "threshold": 0.72,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 0.5
+    },
+    {
+      "threshold": 0.74,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 0.5
+    },
+    {
+      "threshold": 0.76,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 0.5
+    },
+    {
+      "threshold": 0.78,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 0.5
+    },
+    {
+      "threshold": 0.8,
+      "retrieval_only_accuracy": 0.5,
+      "full_pipeline_accuracy": 0.5
+    }
+  ],
+  "selected": {
+    "top_k": 3,
+    "min_score": 0.22,
+    "hybrid_bm25": false,
+    "best_full_pipeline_accuracy": 1.0,
+    "optimal_interval": [
+      0.0,
+      0.44
+    ]
+  },
+  "score_margin": {
+    "weakest_supported": 0.4956,
+    "strongest_unsupported": 0.4413
+  }
+}

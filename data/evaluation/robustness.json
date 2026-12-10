@@ -1,0 +1,20 @@
+[
+  {"id": "rv01", "of": "q01", "variant": "paraphrase", "question": "My card got billed two times for one invoice - what info do you need and by when?"},
+  {"id": "rv02", "of": "q01", "variant": "typos", "question": "i was chargd twice for the same invoce, what do i need to send"},
+  {"id": "rv03", "of": "q02", "variant": "paraphrase", "question": "What is the review time for a duplicate payment claim?"},
+  {"id": "rv04", "of": "q03", "variant": "casual", "question": "hey can u fix the company name on my invoice?"},
+  {"id": "rv05", "of": "q04", "variant": "paraphrase", "question": "New phone, the old authenticator app is gone. How do I regain access?"},
+  {"id": "rv06", "of": "q05", "variant": "uppercase", "question": "HOW LONG UNTIL A PASSWORD RESET LINK EXPIRES?"},
+  {"id": "rv07", "of": "q05", "variant": "typos", "question": "how long is the pasword reset link vaild"},
+  {"id": "rv08", "of": "q06", "variant": "paraphrase", "question": "What information should an assignment extension request contain?"},
+  {"id": "rv09", "of": "q07", "variant": "paraphrase", "question": "Our integration keeps getting 'too many requests' errors. How should it behave?"},
+  {"id": "rv10", "of": "q08", "variant": "paraphrase", "question": "During a platform outage, how often will the status page be updated?"},
+  {"id": "rv11", "of": "q09", "variant": "paraphrase", "question": "Is it okay to put an auth token into an LLM prompt when I debug a ticket?"},
+  {"id": "rv12", "of": "q13", "variant": "paraphrase", "question": "Do I need to upload my passport in the chat so you can reset my MFA?"},
+  {"id": "rv13", "of": "q14", "variant": "paraphrase", "question": "If I submit an extension request, is my deadline automatically extended?"},
+  {"id": "rv14", "of": "q15", "variant": "casual", "question": "i was sick today and missed the session, how do i report it?"},
+  {"id": "rv15", "of": "q05", "variant": "german", "question": "Wie lange ist ein Link zum Zurücksetzen des Passworts gültig?"},
+  {"id": "rv16", "of": "q11", "variant": "paraphrase", "question": "What's for lunch in the canteen next week?"},
+  {"id": "rv17", "of": "q12", "variant": "paraphrase", "question": "What does an enterprise plan cost per year?"},
+  {"id": "rv18", "of": "q16", "variant": "paraphrase", "question": "Is bike parking available at the office and can I book it?"}
+]

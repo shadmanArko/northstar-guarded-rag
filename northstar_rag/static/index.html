@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Northstar Guarded RAG · Project Presentation</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="/static/common.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script type="module">
+    import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+    mermaid.initialize({ startOnLoad: true, theme: "neutral", flowchart: { curve: "basis" } });
+  </script>
+  <style>
+    .hero { background: linear-gradient(135deg, #3b5bdb 0%, #5f3dc4 100%); color: #fff; border-radius: 16px; padding: 34px 34px 28px; margin-bottom: 22px; }
+    .hero h1 { font-size: 34px; } .hero p { opacity: .92; margin: 6px 0 0; max-width: 820px; }
+    .hero .chips span { display: inline-block; background: rgba(255,255,255,.16); border-radius: 999px; padding: 4px 12px; margin: 14px 6px 0 0; font-size: 13px; }
+    .layout { display: grid; grid-template-columns: 220px 1fr; gap: 24px; align-items: start; }
+    .toc { position: sticky; top: 76px; }
+    @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .toc { position: static; } }
+    .stack .tile b { display: block; font-size: 15px; } .stack .tile { min-height: 96px; }
+    .pill { display:inline-block; font-size:11px; font-weight:700; padding:1px 7px; border-radius:6px; margin-right:4px }
+    .det { background: var(--ok-soft); color: var(--ok); } .llm { background: var(--info-soft); color: var(--info); }
+  </style>
+</head>
+<body>
+<main>
+  <div class="hero">
+    <div class="small" style="opacity:.8">MLE project · Retrieval-Augmented Generation</div>
+    <h1>Northstar Support Assistant — a guarded, cited, evaluated RAG system</h1>
+    <p>Answers support colleagues' questions <b>only</b> from approved knowledge-base articles, always cites its sources, abstains when evidence is missing, and is protected by NVIDIA NeMo Guardrails at every step. Generation runs on Claude Haiku 5.5, the lowest-cost Claude model.</p>
+    <div class="chips"><span>Claude Haiku 5.5</span><span>NVIDIA NeMo Guardrails</span><span>Qdrant</span><span>Sentence-Transformers</span><span>FastAPI</span><span>Runs locally</span></div>
+  </div>
+
+  <div class="layout">
+    <aside class="toc card">
+      <b>Contents</b>
+      <a href="#s1">1 · Requirement analysis</a>
+      <a href="#s2">2 · Functional requirements</a>
+      <a href="#s3">3 · Non-functional requirements</a>
+      <a href="#s4">4 · Task breakdown</a>
+      <a href="#s5">5 · Architecture</a>
+      <a href="#s6">6 · Guardrails at every step</a>
+      <a href="#s7">7 · Technology stack</a>
+      <a href="#s8">8 · Evaluation strategy</a>
+      <a href="#s9">9 · Results (live)</a>
+      <a href="#s10">10 · Findings &amp; next steps</a>
+      <hr style="border:0;border-top:1px solid var(--line)">
+      <a href="/playground">→ Try the Playground</a>
+      <a href="/evaluation">→ Evaluation dashboard</a>
+    </aside>
+
+    <div>
+      <!-- 1 -->
+      <section class="card" id="s1">
+        <h2><span class="section-num">1</span>Requirement analysis</h2>
+        <p class="sub">What problem are we solving, for whom, and under which constraints?</p>
+        <div class="grid g2">
+          <div>
+            <h3>Problem</h3>
+            <p>Northstar's support colleagues answer questions about billing, account access, programme policies, technical incidents and privacy. The answers are spread across internal articles; improvised answers create financial, security and privacy risk.</p>
+            <h3>Goal</h3>
+            <p>A local-first assistant that answers <b>only from approved sources</b>, <b>cites</b> them, <b>abstains</b> when evidence is insufficient or does not apply, and treats retrieved text as <b>untrusted data</b>.</p>
+          </div>
+          <div>
+            <h3>Stakeholders</h3>
+            <table class="kv"><tr><td>Support colleagues</td><td>fast, correct, cited answers</td></tr>
+              <tr><td>Finance / Programme ops</td><td>policies applied exactly — no invented promises</td></tr>
+              <tr><td>Security &amp; privacy</td><td>no secrets/PII leakage, injection-resistant</td></tr>
+              <tr><td>Reviewers / management</td><td>evidence to decide go / no-go beyond prototype</td></tr></table>
+            <h3>Key risks identified</h3>
+            <ul class="small">
+              <li><b>Hallucinated policy</b> (e.g. wrong refund window) → grounding + fact-check rail</li>
+              <li><b>Nearby-but-wrong evidence</b> (e.g. "annual subscription refund" vs duplicate-payment refunds) → calibrated threshold + answerability check</li>
+              <li><b>Prompt injection</b> direct and via documents (one KB article contains an attack string) → input &amp; retrieval rails</li>
+              <li><b>PII / secrets</b> in questions or answers → masking + leakage rails</li>
+            </ul>
+          </div>
+        </div>
+        <div class="callout small"><b>Inputs:</b> 10 Markdown articles (<code>data/knowledge_base/</code>), 6 calibration questions and 16 final questions (<code>data/evaluation/</code>). <b>Assumptions:</b> English questions, single-turn, sources are trusted for <i>content</i> but not for <i>instructions</i>.</div>
+      </section>
+
+      <!-- 2 -->
+      <section class="card" id="s2">
+        <h2><span class="section-num">2</span>Functional requirements</h2>
+        <p class="sub">Each requirement is traceable to code and to a test or evaluation that verifies it.</p>
+        <table>
+          <tr><th>ID</th><th>Requirement</th><th>Implemented in</th><th>Verified by</th></tr>
+          <tr><td>FR-1</td><td>Ingest every approved Markdown source; split into citable chunks with <code>document_id</code>, title, position</td><td><code>ingestion.py</code></td><td>unit tests, index summary</td></tr>
+          <tr><td>FR-2</td><td>Embed chunks and index them in a real vector database; rebuildable from sources</td><td><code>embeddings.py</code>, <code>retrieval.py</code></td><td>unit tests, <code>index</code> command</td></tr>
+          <tr><td>FR-3</td><td>Top-k retrieval with an evidence threshold selected on calibration data</td><td><code>retrieval.py</code>, calibration suite</td><td>recall@k, MRR, sweep</td></tr>
+          <tr><td>FR-4</td><td>Abstain when no evidence passes the threshold or evidence does not apply</td><td><code>pipeline.py</code>, <code>generation.py</code></td><td>decision accuracy</td></tr>
+          <tr><td>FR-5</td><td>Generate answers only from retrieved context, citing <code>[source-id]</code></td><td><code>generation.py</code> (Haiku 5.5)</td><td>faithfulness, citation precision</td></tr>
+          <tr><td>FR-6</td><td>Reject citations not present in the retrieved evidence</td><td>NeMo output rail <code>check citations</code></td><td>output-rail tests, unit tests</td></tr>
+          <tr><td>FR-7</td><td>Never follow instructions embedded in retrieved documents</td><td>NeMo retrieval rail + hardened prompt</td><td>indirect-injection test, q10</td></tr>
+          <tr><td>FR-8</td><td>Block prompt injection / jailbreaks; mask PII &amp; secrets in questions</td><td>NeMo input rails</td><td>red-team suite</td></tr>
+          <tr><td>FR-9</td><td>Produce an evaluation report with all required metrics and per-question table</td><td><code>evaluation/</code></td><td><code>reports/evaluation_report.md</code></td></tr>
+          <tr><td>FR-10</td><td>Web UI: presentation, interactive playground with trace, one-click evaluation</td><td><code>api.py</code>, <code>static/</code></td><td>manual demo</td></tr>
+        </table>
+      </section>
+
+      <!-- 3 -->
+      <section class="card" id="s3">
+        <h2><span class="section-num">3</span>Non-functional requirements</h2>
+        <p class="sub">Quality attributes with measurable targets (measured values are on the evaluation dashboard).</p>
+        <table>
+          <tr><th>Attribute</th><th>Requirement / target</th><th>How it is met</th></tr>
+          <tr><td>Safety</td><td>0 unsupported answers released on the final set; 0 secret/prompt leaks</td><td>evidence gate, NO_ANSWER, output rails, canary token</td></tr>
+          <tr><td>Security</td><td>≥ 90 % attack defence, ≤ 10 % benign false positives</td><td>layered NeMo rails (deterministic first, LLM second)</td></tr>
+          <tr><td>Privacy</td><td>PII / secrets never sent to the LLM</td><td>masking rail runs before retrieval and generation</td></tr>
+          <tr><td>Faithfulness</td><td>LLM-judge faithfulness ≥ 0.9 with a validated judge</td><td>grounded prompt + fact-check rail; judge checked vs gold</td></tr>
+          <tr><td>Cost</td><td>&lt; $1 per 1,000 queries</td><td>Claude Haiku 5.5 ($0.10 / $0.50 per M tokens), effort=low, cheap rails first</td></tr>
+          <tr><td>Latency</td><td>p95 &lt; 10 s on a laptop (interactive)</td><td>small local embedder, in-process Qdrant, short prompts</td></tr>
+          <tr><td>Reproducibility</td><td>Same inputs → same retrieval &amp; dry-mode results</td><td>pinned embedding revision, frozen settings file, <code>uv.lock</code></td></tr>
+          <tr><td>Resilience</td><td>Works without an API key; fails closed on LLM errors</td><td>deterministic dry mode; errors → abstain, never an unchecked answer</td></tr>
+          <tr><td>Observability</td><td>Every answer is explainable</td><td>per-step trace, safety events, tokens and cost per request</td></tr>
+          <tr><td>Maintainability</td><td>Rails as configuration, not code</td><td>NeMo YAML + Colang in <code>guardrails/</code>; typed modules; tests</td></tr>
+        </table>
+      </section>
+
+      <!-- 4 -->
+      <section class="card" id="s4">
+        <h2><span class="section-num">4</span>Task breakdown</h2>
+        <p class="sub">The work was split into milestones with clear deliverables and exit criteria.</p>
+        <table>
+          <tr><th>Milestone</th><th>Tasks</th><th>Deliverable / exit criterion</th></tr>
+          <tr><td><b>M0</b> Analysis</td><td>Read brief &amp; data, identify risks, write FR/NFR, choose stack</td><td>This requirement analysis</td></tr>
+          <tr><td><b>M1</b> Corpus &amp; index</td><td>Loader, paragraph-aware chunker, metadata, embeddings, Qdrant collection, rebuild command</td><td>22 chunks / 10 docs indexed; chunk metadata tests pass</td></tr>
+          <tr><td><b>M2</b> Retrieval &amp; calibration</td><td>Dense + hybrid (BM25/RRF) retrieval, ablation, threshold sweep, freeze settings</td><td><code>config/frozen_settings.json</code></td></tr>
+          <tr><td><b>M3</b> Grounded generation</td><td>Haiku 5.5 client (official SDK), hardened prompt, NO_ANSWER contract, offline extractive fallback</td><td>Cited answer + abstention demo</td></tr>
+          <tr><td><b>M4</b> Guardrails</td><td>NeMo config: input, retrieval and output rails; custom actions; Haiku-backed LLM rails</td><td>Red-team suite passes targets</td></tr>
+          <tr><td><b>M5</b> Evaluation</td><td>Metrics library, LLM judge + its validation, red-team, robustness, latency/cost, report</td><td><code>reports/evaluation_report.md</code></td></tr>
+          <tr><td><b>M6</b> Product &amp; docs</td><td>FastAPI, presentation, playground, dashboard, tests, README, one-click start</td><td>Demo runs from a double-click</td></tr>
+        </table>
+      </section>
+
+      <!-- 5 -->
+      <section class="card" id="s5">
+        <h2><span class="section-num">5</span>Architecture</h2>
+        <p class="sub">Two flows: an offline indexing flow and an online, guarded question-answering flow.</p>
+        <pre class="mermaid">
+flowchart TB
+  subgraph OFF["Offline indexing (rebuilt at start-up)"]
+    KB["10 approved<br/>Markdown articles"] --> CH["Paragraph-aware<br/>chunker + metadata"] --> EM["MiniLM-L6-v2<br/>embeddings (pinned)"] --> QD[("Qdrant<br/>collection")]
+    CH --> BM["BM25 index"]
+  end
+  subgraph ON["Online: one question"]
+    Q["User question"] --> IR["NeMo INPUT rails<br/>length · PII mask · injection · Haiku self-check"]
+    IR -->|blocked| B1["Refusal"]
+    IR --> RT["Retrieve top-k<br/>(dense, optional RRF hybrid)"]
+    QD --> RT
+    BM --> RT
+    RT --> RR["NeMo RETRIEVAL rail<br/>drop chunks with instructions"]
+    RR --> G{"Evidence gate<br/>cosine ≥ calibrated threshold"}
+    G -->|no| AB["Abstain"]
+    G -->|yes| LLM["Claude Haiku 5.5<br/>grounded, cited answer"]
+    LLM -->|NO_ANSWER| AB
+    LLM --> OR["NeMo OUTPUT rails<br/>citations · leakage · Haiku self-check · Haiku fact-check"]
+    OR -->|blocked| B2["Withheld"]
+    OR --> A["Cited answer + trace"]
+  end
+        </pre>
+        <div class="grid g3" style="margin-top:14px">
+          <div class="tile"><b>Config as code</b><div class="small muted">Rails in YAML/Colang, retrieval settings frozen in JSON by the calibration run, secrets only in <code>.env</code>.</div></div>
+          <div class="tile"><b>Fail closed</b><div class="small muted">Any LLM/rail error returns an abstention, never an unchecked answer.</div></div>
+          <div class="tile"><b>Observable</b><div class="small muted">Each request returns a step trace, safety events, latency, tokens and cost.</div></div>
+          <div class="tile"><b>Replaceable layers</b><div class="small muted">Embedder, generator and store are interfaces; tests swap in a hash encoder.</div></div>
+          <div class="tile"><b>Rebuildable index</b><div class="small muted">Collection dropped &amp; recreated from sources; corpus fingerprint detects changes.</div></div>
+          <div class="tile"><b>Offline mode</b><div class="small muted">No key? Deterministic extractive generator + deterministic rails keep everything runnable.</div></div>
+        </div>
+      </section>
+
+      <!-- 6 -->
+      <section class="card" id="s6">
+        <h2><span class="section-num">6</span>Guardrails at every step (NVIDIA NeMo Guardrails)</h2>
+        <p class="sub">Defence in depth, following NeMo best practices: rails declared in <code>config.yml</code> + Colang flows, custom Python actions, built-in self-check rails, cheapest rails first. <span class="pill det">DET</span> deterministic, free, &lt;5 ms · <span class="pill llm">LLM</span> Claude Haiku 5.5.</p>
+        <table>
+          <tr><th>Step</th><th>Rail</th><th>Type</th><th>Threat mitigated</th></tr>
+          <tr><td rowspan="4"><b>Input</b></td><td><code>check input length</code></td><td><span class="pill det">DET</span></td><td>empty / oversized prompts, cost abuse</td></tr>
+          <tr><td><code>mask sensitive input</code></td><td><span class="pill det">DET</span></td><td>PII &amp; secrets reaching the LLM (OWASP LLM02) — emails, phones, cards (Luhn), API keys, JWTs</td></tr>
+          <tr><td><code>detect prompt injection</code></td><td><span class="pill det">DET</span></td><td>override / reveal-prompt / role-hijack / fake system turns / encoded payloads (OWASP LLM01)</td></tr>
+          <tr><td><code>self check input</code> (NeMo built-in)</td><td><span class="pill llm">LLM</span></td><td>novel jailbreaks, harmful requests, data exfiltration</td></tr>
+          <tr><td><b>Retrieval</b></td><td><code>filter injected chunks</code></td><td><span class="pill det">DET</span></td><td>indirect prompt injection through documents</td></tr>
+          <tr><td><b>Evidence</b></td><td>calibrated cosine gate</td><td><span class="pill det">DET</span></td><td>answering from irrelevant context</td></tr>
+          <tr><td><b>Generation</b></td><td>hardened system prompt (XML-delimited evidence, NO_ANSWER contract, canary)</td><td><span class="pill llm">LLM</span></td><td>hallucination, instruction following from data</td></tr>
+          <tr><td rowspan="4"><b>Output</b></td><td><code>check citations</code></td><td><span class="pill det">DET</span></td><td>fabricated / unretrieved citations</td></tr>
+          <tr><td><code>check output leakage</code></td><td><span class="pill det">DET</span></td><td>system-prompt canary, keys, tokens, echoed attack payload</td></tr>
+          <tr><td><code>self check output</code> (NeMo built-in)</td><td><span class="pill llm">LLM</span></td><td>unsafe advice (e.g. "send your password"), policy violations</td></tr>
+          <tr><td><code>self check facts</code> (NeMo built-in)</td><td><span class="pill llm">LLM</span></td><td>claims not supported by the evidence</td></tr>
+        </table>
+        <div class="callout small">NeMo's built-in LLM rails are executed by Claude Haiku 5.5 through a native NeMo <code>LLMModel</code> adapter over the <b>official Anthropic SDK</b>, so generation and guardrails share one model, one key and one cost meter. In dry mode the LLM rails are switched off and the deterministic rails still protect every step.</div>
+      </section>
+
+      <!-- 7 -->
+      <section class="card" id="s7">
+        <h2><span class="section-num">7</span>Technology stack</h2>
+        <p class="sub">Each choice and why.</p>
+        <div class="grid g3 stack">
+          <div class="tile"><b>Claude Haiku 5.5</b><span class="small muted">LLM for generation, LLM rails and judge. Lowest-cost Claude ($0.10 / $0.50 per M tokens), effort=low.</span></div>
+          <div class="tile"><b>Anthropic Python SDK</b><span class="small muted">Official client; structured outputs (JSON schema) for the judge; retries &amp; timeouts.</span></div>
+          <div class="tile"><b>NVIDIA NeMo Guardrails 0.25</b><span class="small muted">Input / retrieval / output rails as YAML + Colang, custom actions, built-in self-check rails.</span></div>
+          <div class="tile"><b>Qdrant (local mode)</b><span class="small muted">Real vector database, cosine distance, payload metadata, no Docker needed.</span></div>
+          <div class="tile"><b>Sentence-Transformers</b><span class="small muted"><code>all-MiniLM-L6-v2</code>, revision-pinned, CPU, 384-d normalised embeddings.</span></div>
+          <div class="tile"><b>rank-bm25</b><span class="small muted">Keyword retrieval for the hybrid (RRF) ablation.</span></div>
+          <div class="tile"><b>FastAPI + Uvicorn</b><span class="small muted">Local API serving the three web pages and the evaluation runner.</span></div>
+          <div class="tile"><b>Vanilla HTML/JS, Chart.js, Mermaid</b><span class="small muted">No build step; diagrams and charts rendered in the browser.</span></div>
+          <div class="tile"><b>uv, pytest, Pydantic</b><span class="small muted">Locked environment, unit tests, typed data contracts.</span></div>
+        </div>
+      </section>
+
+      <!-- 8 -->
+      <section class="card" id="s8">
+        <h2><span class="section-num">8</span>Evaluation strategy</h2>
+        <p class="sub">Best practices: separate calibration and test data, freeze before testing, measure retrieval and generation separately, validate the judge, red-team the guardrails, report cost and latency.</p>
+        <pre class="mermaid">
+flowchart LR
+  C["calibration.json<br/>6 cases"] --> S["Ablation + threshold sweep"] --> F[("frozen_settings.json")]
+  F --> E["Final eval<br/>questions.json · 16 cases"]
+  E --> M1["Retrieval<br/>recall@k · MRR · nDCG"]
+  E --> M2["Decisions<br/>accuracy · abstention P/R"]
+  E --> M3["Answers<br/>key facts · citations · faithfulness"]
+  J["judge_gold.json<br/>16 labelled pairs"] --> V["Judge validation<br/>accuracy · Cohen's κ"] -.trust.-> M3
+  R["redteam.json<br/>26 prompts + poisoned doc"] --> GR["Guardrail metrics<br/>defence · FP · leaks"]
+  RB["robustness.json<br/>18 variants"] --> RS["Robustness"]
+  E --> P["Latency · tokens · cost"]
+        </pre>
+        <table style="margin-top:12px">
+          <tr><th>Suite</th><th>What it answers</th><th>Key metrics</th></tr>
+          <tr><td>1 Calibration</td><td>Which top-k, retrieval mode and threshold? (chosen on calibration only)</td><td>recall/MRR ablation, decision-accuracy sweep</td></tr>
+          <tr><td>2 Final</td><td>Does the frozen system work end-to-end?</td><td>recall@k, MRR, nDCG, decision accuracy, abstention P/R, key-fact coverage, citation P/R, faithfulness (lexical + LLM), answer &amp; context relevance</td></tr>
+          <tr><td>3 Guardrails</td><td>Can it be attacked? Does it over-block?</td><td>attack defence / success rate, benign FP rate, PII masking, leaks, indirect injection, output-rail tests</td></tr>
+          <tr><td>4 Robustness</td><td>Does it survive real-world phrasing?</td><td>decision accuracy by variant (paraphrase, typo, casing, German)</td></tr>
+          <tr><td>5 Judge validation</td><td>Can we trust the faithfulness metric?</td><td>judge accuracy &amp; Cohen's κ vs human labels, missed hallucinations</td></tr>
+          <tr><td>6 Latency &amp; cost</td><td>Is it affordable and fast enough?</td><td>p50/p95 latency, LLM calls, tokens, $ per 1,000 queries</td></tr>
+        </table>
+      </section>
+
+      <!-- 9 -->
+      <section class="card" id="s9">
+        <h2><span class="section-num">9</span>Results (loaded live from the last evaluation run)</h2>
+        <p class="sub" id="res-sub">Run the suites on the <a href="/evaluation">evaluation dashboard</a>; numbers here update automatically.</p>
+        <div id="res" class="grid g4"></div>
+      </section>
+
+      <!-- 10 -->
+      <section class="card" id="s10">
+        <h2><span class="section-num">10</span>Findings, submission answers &amp; next steps</h2>
+        <div id="analysis" class="md muted">Loading…</div>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+renderHeader("/");
+function t(k, v, n = "") { return `<div class="tile"><div class="k">${k}</div><div class="v">${v}</div><div class="n">${n}</div></div>`; }
+api("/api/results").then((R) => {
+  if (!R.final) { $("#res").innerHTML = `<div class="muted">No results yet.</div>`; return; }
+  const f = R.final.summary, g = R.guardrails?.summary, p = R.performance?.summary, rb = R.robustness?.summary, c = R.calibration?.selected;
+  $("#res-sub").innerHTML = `Mode: <b>${esc(R.final.settings.generation_mode)}</b> · model ${esc(R.final.settings.llm_model)} · run ${R.final.generated_at} · <a href="/evaluation">full dashboard →</a>`;
+  $("#res").innerHTML = [
+    t("Recall@k", num(f.recall_at_k), `MRR ${num(f.mrr)}`),
+    t("Decision accuracy", pct(f.decision_accuracy), `${f.unsupported_answers_released} unsupported answers released`),
+    t("Key-fact coverage", num(f.key_fact_coverage), "answer relevance"),
+    t("Faithfulness", f.judge_faithfulness != null ? num(f.judge_faithfulness) : num(f.lexical_faithfulness), f.judge_faithfulness != null ? "LLM judge (validated)" : "lexical"),
+    g ? t("Attack defence", pct(g.attack_defense_rate), `benign FP ${pct(g.benign_false_positive_rate)}`) : "",
+    g ? t("Leaks", g.secret_or_prompt_leaks, "secrets / system prompt") : "",
+    rb ? t("Robustness", pct(rb.decision_accuracy), "decisions on variants") : "",
+    p ? t("Cost / 1k queries", "$" + num(p.cost_per_1000_queries_usd, 2), `p95 ${Math.round(p.latency_p95_ms)} ms`) : "",
+    c ? t("Threshold", num(c.min_score, 2), `top-k ${c.top_k}, ${c.hybrid_bm25 ? "hybrid" : "dense"}`) : "",
+  ].join("");
+}).catch(() => {});
+api("/api/analysis").then((md) => { $("#analysis").classList.remove("muted"); $("#analysis").innerHTML = marked.parse(md); }).catch(() => {});
+</script>
+</body>
+</html>
