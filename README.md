@@ -105,7 +105,7 @@ Any LLM error makes the system abstain rather than return an unchecked answer (f
 
 Settings are chosen on the calibration set and frozen before the final run; final labels are never used for tuning.
 Results go to `reports/results/*.json` and `reports/evaluation_report.md`. The written analysis, threshold rationale,
-submission answers and recommendations are in [`docs/analysis.md`](docs/analysis.md).
+submission answers and recommendations are in [`docs/analysis.md`](docs/analysis.md). A plain-language walkthrough of the whole pipeline is in [`docs/how-it-works.md`](docs/how-it-works.md).
 
 ## Configuration
 
